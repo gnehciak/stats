@@ -272,10 +272,11 @@ public class Updater {
     private func makeUniqueMountPoint() throws -> String {
         let template = (NSTemporaryDirectory() as NSString).appendingPathComponent("Stats-update-XXXXXX")
         var bytes = Array(template.utf8).map { Int8($0) } + [Int8(0)]
-        guard let dir = mkdtemp(&bytes) else {
+        // mkdtemp writes the name into bytes. The pointer it returns is not valid after the call.
+        guard mkdtemp(&bytes) != nil else {
             throw NSError(domain: "Updater", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(errno))])
         }
-        return String(cString: dir)
+        return String(cString: bytes)
     }
     
     private func validateAppSignature(at path: String) -> String? {
