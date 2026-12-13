@@ -22,7 +22,7 @@ import Bluetooth
 import Clock
 import Remote
 
-let updater = Updater(github: "exelban/stats", url: "https://api.mac-stats.com/release/latest")
+let updater = Updater(github: "gnehciak/stats")
 var modules: [Module] = [
     CPU(),
     GPU(),
@@ -59,7 +59,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     
     private var startTS: Date?
     private var launchStart: Date?
-    internal let automaticUpdatesDisabled: Bool = true
     
     static func main() {
         let launchStart = Date()

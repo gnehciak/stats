@@ -33,6 +33,14 @@ class KitTests: XCTestCase {
         XCTAssertTrue(isNewestVersion(currentVersion: "v2.11.0-beta1", latestVersion: "v2.11.1-beta1"))
     }
     
+    func testIsNewestVersion_fork() throws {
+        XCTAssertTrue(isNewestVersion(currentVersion: "v3.1.3", latestVersion: "v3.1.3.1"))
+        XCTAssertTrue(isNewestVersion(currentVersion: "v3.1.3.9", latestVersion: "v3.1.3.10"))
+        XCTAssertFalse(isNewestVersion(currentVersion: "v3.1.3.2", latestVersion: "v3.1.3.2"))
+        XCTAssertFalse(isNewestVersion(currentVersion: "v3.1.3.2", latestVersion: "v3.1.3"))
+        XCTAssertTrue(isNewestVersion(currentVersion: "v3.1.3.2", latestVersion: "v3.1.4.1"))
+    }
+    
     func testIsNewestVersion_malformed() throws {
         XCTAssertFalse(isNewestVersion(currentVersion: "v3", latestVersion: "v3.0.0"))
         XCTAssertTrue(isNewestVersion(currentVersion: "v3", latestVersion: "v3.0.1"))

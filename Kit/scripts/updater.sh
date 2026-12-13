@@ -86,6 +86,9 @@ else
         fi
         if [[ "$DMG_PATH" == */Downloads/*.dmg && "$DMG_PATH" != */../* ]]; then
             run_as_user /bin/rm -f "$DMG_PATH"
+        elif [[ "$DMG_PATH" == */Stats-download-*/*.dmg && "$DMG_PATH" != */../* ]]; then
+            run_as_user /bin/rm -f "$DMG_PATH"
+            run_as_user /bin/rmdir "$(/usr/bin/dirname "$DMG_PATH")"
         fi
     fi
 fi

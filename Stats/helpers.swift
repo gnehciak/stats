@@ -144,12 +144,12 @@ extension AppDelegate {
                 return
             case .silent:
                 self.checkForNewVersion(silent: true)
-                return
+                self.updateActivity.interval = 60 * 60
             default: return
             }
             
             self.updateActivity.schedule { (completion: @escaping NSBackgroundActivityScheduler.CompletionHandler) in
-                self.checkForNewVersion()
+                self.checkForNewVersion(silent: updateInterval == .silent)
                 completion(NSBackgroundActivityScheduler.Result.finished)
             }
         }
@@ -173,9 +173,6 @@ extension AppDelegate {
     }
     
     internal func checkForNewVersion(silent: Bool = false) {
-        // Upstream releases would replace this fork, so only the manual check in the settings is available.
-        guard !self.automaticUpdatesDisabled else { return }
-        
         updater.check { result, error in
             if error != nil {
                 debug("error updater.check(): \(error!.localizedDescription)")

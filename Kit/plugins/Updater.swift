@@ -28,7 +28,8 @@ public struct version_s {
 }
 
 internal struct Version {
-    let number: (major: Int, minor: Int, patch: Int)
+    // The fourth number counts the fork's own releases on top of an upstream version.
+    let number: (major: Int, minor: Int, patch: Int, fork: Int)
     let beta: Int?
     
     init(_ value: String) {
@@ -37,7 +38,8 @@ internal struct Version {
         self.number = (
             numbers.first ?? 0,
             numbers.indices.contains(1) ? numbers[1] : 0,
-            numbers.indices.contains(2) ? numbers[2] : 0
+            numbers.indices.contains(2) ? numbers[2] : 0,
+            numbers.indices.contains(3) ? numbers[3] : 0
         )
         self.beta = parts.dropFirst().last.map { Int($0.replacingOccurrences(of: "beta", with: "")) ?? 0 }
     }
@@ -45,7 +47,6 @@ internal struct Version {
 
 public class Updater {
     private let github: URL
-    private let server: URL
     
     private let appName: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as! String
     private let currentVersion: String = "v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String)"
@@ -69,9 +70,8 @@ public class Updater {
         }
     }
     
-    public init(github: String, url: String) {
+    public init(github: String) {
         self.github = URL(string: "https://api.github.com/repos/\(github)/releases/latest")!
-        self.server = URL(string: "\(url)?macOS=\(ProcessInfo().operatingSystemVersion.getFullVersion())")!
     }
     
     deinit {
@@ -94,21 +94,9 @@ public class Updater {
             self.lastCheckTS = Int(Date().timeIntervalSince1970)
         }
         
-        self.fetchRelease(uri: self.server) { (result, err) in
+        self.fetchRelease(uri: self.github) { (result, err) in
             guard let result = result, err == nil else {
-                self.fetchRelease(uri: self.github) { (result, err) in
-                    guard let result = result, err == nil else {
-                        completion(nil, err)
-                        return
-                    }
-                    
-                    completion(version_s(
-                        current: self.currentVersion,
-                        latest: result.tag,
-                        newest: isNewestVersion(currentVersion: self.currentVersion, latestVersion: result.tag),
-                        url: result.url
-                    ), nil)
-                }
+                completion(nil, err)
                 return
             }
             
@@ -151,8 +139,10 @@ public class Updater {
         let downloadTask = URLSession.shared.downloadTask(with: url) { urlOrNil, _, _ in
             guard let fileURL = urlOrNil else { return }
             do {
-                let downloadsURL = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                let destinationURL = downloadsURL.appendingPathComponent(url.lastPathComponent)
+                // A private folder, so the app does not need access to Downloads.
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Stats-download-\(UUID().uuidString)")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                let destinationURL = directory.appendingPathComponent(url.lastPathComponent)
                 
                 self.copyFile(from: fileURL, to: destinationURL) { (path, error) in
                     if error != nil {
@@ -295,12 +285,6 @@ public class Updater {
         guard status == errSecSuccess, let code = staticCode else {
             return "SecStaticCodeCreateWithPath failed (\(status))"
         }
-        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
-        status = SecStaticCodeCheckValidity(code, flags, nil)
-        guard status == errSecSuccess else {
-            return "SecStaticCodeCheckValidity failed (\(status))"
-        }
-        
         var selfCode: SecCode?
         guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else {
             return "SecCodeCopySelf failed"
@@ -309,25 +293,19 @@ public class Updater {
         guard SecCodeCopyStaticCode(selfCode, [], &selfStatic) == errSecSuccess, let selfStatic else {
             return "SecCodeCopyStaticCode failed"
         }
-        guard let selfTeam = self.teamID(for: selfStatic) else {
-            return "could not read current team ID"
+        
+        // This build has no team ID. Its designated requirement names the signing certificate instead,
+        // so only an app signed with the same key passes. For ad hoc builds nothing else can pass.
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(selfStatic, [], &requirement) == errSecSuccess, let requirement else {
+            return "could not read the signing requirement of the current app"
         }
-        guard let dmgTeam = self.teamID(for: code) else {
-            return "could not read DMG team ID"
-        }
-        if selfTeam != dmgTeam {
-            return "team ID mismatch: \(selfTeam) vs \(dmgTeam)"
+        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
+        status = SecStaticCodeCheckValidity(code, flags, requirement)
+        guard status == errSecSuccess else {
+            return "not signed with the same key as the current app (\(status))"
         }
         return nil
-    }
-    
-    private func teamID(for code: SecStaticCode) -> String? {
-        var info: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any] else {
-            return nil
-        }
-        return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
     
     private func runElevated(_ tool: String, args: [String]) -> String? {
