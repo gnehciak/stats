@@ -59,6 +59,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     
     private var startTS: Date?
     private var launchStart: Date?
+    internal let automaticUpdatesDisabled: Bool = true
     
     static func main() {
         let launchStart = Date()
