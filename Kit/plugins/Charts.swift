@@ -1502,55 +1502,146 @@ public class ColumnChartView: ChartView {
     }
 }
 
-public final class BatteryChartData {
-    private let lock = NSLock()
-    fileprivate struct Sample {
-        let ts: Date
-        let value: Double
-        let charging: Bool
-        let connected: Bool
-    }
+public enum BatteryChartRange: String, CaseIterable {
+    case hour = "1h"
+    case sixHours = "6h"
+    case day = "24h"
+    case week = "7d"
     
-    fileprivate let duration: TimeInterval = 10*60
-    private let sampleLifetime: TimeInterval = 10
-    private var points: [Sample] = []
-    
-    public init() {}
-    
-    public func append(_ value: Double, charging: Bool, connected: Bool, at date: Date = Date()) {
-        guard value.isFinite, date.timeIntervalSince1970.isFinite else { return }
-        let sample = Sample(ts: date, value: min(max(value, 0), 1), charging: connected && charging, connected: connected)
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        let cutoff = date.addingTimeInterval(-self.duration-self.sampleLifetime)
-        self.points.removeAll{ $0.ts < cutoff || $0.ts.timeIntervalSinceReferenceDate >= date.timeIntervalSinceReferenceDate }
-        self.points.append(sample)
-    }
-    
-    fileprivate func history(at date: Date) -> [(sample: Sample, end: Date)] {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        let points = self.points.filter{ $0.ts.timeIntervalSinceReferenceDate <= date.timeIntervalSinceReferenceDate }
-        let cutoff = date.addingTimeInterval(-self.duration)
-        return points.enumerated().compactMap { (index, sample) in
-            let next = index+1 < points.count ? points[index+1].ts : date
-            let end = min(next, sample.ts.addingTimeInterval(self.sampleLifetime))
-            guard end.timeIntervalSinceReferenceDate >= cutoff.timeIntervalSinceReferenceDate else { return nil }
-            return (sample, end)
+    fileprivate var columns: Int {
+        switch self {
+        case .hour: return 60
+        case .sixHours, .day: return 72
+        case .week: return 84
         }
     }
     
+    fileprivate var columnDuration: TimeInterval {
+        switch self {
+        case .hour: return 60
+        case .sixHours: return 5*60
+        case .day: return 20*60
+        case .week: return 2*60*60
+        }
+    }
+    
+    fileprivate var duration: TimeInterval {
+        self.columnDuration * Double(self.columns)
+    }
+}
+
+public final class BatteryChartData {
+    public struct Sample: Codable {
+        public let value: Double
+        public let charging: Bool
+        public let connected: Bool
+        
+        public init(value: Double, charging: Bool, connected: Bool) {
+            self.value = min(max(value, 0), 1)
+            self.charging = connected && charging
+            self.connected = connected
+        }
+    }
+    
+    private let lock = NSLock()
+    private let retention: TimeInterval = 7*24*60*60
+    private let maxGap: TimeInterval = 150
+    // One sample per minute, sorted by time. Minutes without a reading are absent.
+    private var points: [(ts: Date, sample: Sample)] = []
+    private var lastRead: Date? = nil
+    private let key: String?
+    
+    public init(key: String? = nil) {
+        self.key = key
+    }
+    
+    public func append(_ value: Double, charging: Bool, connected: Bool, at date: Date = Date()) {
+        guard value.isFinite, date.timeIntervalSince1970.isFinite else { return }
+        let sample = Sample(value: value, charging: charging, connected: connected)
+        let minute = self.minute(date)
+        
+        self.lock.lock()
+        // Readings further apart than maxGap mean the Mac was asleep or Stats was not running.
+        var elapsed: TimeInterval = 1
+        if let last = self.lastRead, date > last, date.timeIntervalSince(last) <= self.maxGap {
+            elapsed = date.timeIntervalSince(last)
+        }
+        self.lastRead = date
+        
+        let cutoff = minute.addingTimeInterval(-self.retention)
+        if let first = self.points.first, first.ts < cutoff {
+            self.points.removeAll{ $0.ts < cutoff }
+        }
+        while let last = self.points.last, last.ts >= minute {
+            self.points.removeLast()
+        }
+        if elapsed > 1, let last = self.points.last {
+            var ts = last.ts.addingTimeInterval(60)
+            while ts < minute && minute.timeIntervalSince(last.ts) <= self.maxGap + 60 {
+                self.points.append((ts, sample))
+                ts = ts.addingTimeInterval(60)
+            }
+        }
+        self.points.append((minute, sample))
+        self.lock.unlock()
+        
+        if let key = self.key {
+            DB.shared.recordHistory(key: key, value: sample, at: date, duration: elapsed)
+        }
+    }
+    
+    public func restore(completion: @escaping () -> Void) {
+        guard let key = self.key else { return }
+        let now = Date()
+        DB.shared.loadHistory(key: key, from: now.addingTimeInterval(-self.retention), to: now) { [weak self] buckets in
+            guard let self else { return }
+            let decoder = JSONDecoder()
+            let stored: [(ts: Date, sample: Sample)] = buckets.compactMap { bucket in
+                guard let sample = try? decoder.decode(Sample.self, from: bucket.snapshot) else { return nil }
+                return (bucket.timestamp, sample)
+            }
+            self.lock.lock()
+            if let first = self.points.first {
+                self.points = stored.filter{ $0.ts < first.ts } + self.points
+            } else {
+                self.points = stored
+            }
+            self.lock.unlock()
+            completion()
+        }
+    }
+    
+    fileprivate func history(from: Date, to: Date) -> [(ts: Date, sample: Sample)] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.points.filter{ $0.ts >= from && $0.ts < to }
+    }
+    
+    private func minute(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / 60) * 60)
+    }
 }
 
 public class BatteryChartView: ChartView {
+    public static let labelsHeight: CGFloat = 14
+    
+    public var range: BatteryChartRange {
+        didSet { self.needsDisplay = true }
+    }
+    
     private let history: BatteryChartData
     private var cursor: CGPoint? = nil
-    private let dateFormatter = DateFormatter()
+    private let timeFormatter = DateFormatter()
+    private let dayFormatter = DateFormatter()
+    private let dayTimeFormatter = DateFormatter()
     
-    public init(frame: NSRect = .zero, history: BatteryChartData = BatteryChartData()) {
+    public init(frame: NSRect = .zero, history: BatteryChartData = BatteryChartData(), range: BatteryChartRange = .day) {
         self.history = history
+        self.range = range
         super.init(frame: frame, queueLabel: "eu.exelban.Stats.Charts.Battery")
-        self.dateFormatter.dateFormat = "HH:mm:ss"
+        self.timeFormatter.dateFormat = "HH:mm"
+        self.dayFormatter.dateFormat = "EEE"
+        self.dayTimeFormatter.dateFormat = "EEE HH:mm"
     }
     
     required init?(coder: NSCoder) {
@@ -1561,39 +1652,41 @@ public class BatteryChartView: ChartView {
         self.displayIfVisible()
     }
     
-    public func addValue(_ value: Double, charging: Bool, connected: Bool, at date: Date = Date()) {
-        self.history.append(value, charging: charging, connected: connected, at: date)
-        self.displayIfVisible()
-    }
-    
     public override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         
-        let plot = NSRect(x: 6, y: 6, width: self.bounds.width-12, height: self.bounds.height-12)
+        let labels = BatteryChartView.labelsHeight
+        let plot = NSRect(x: 6, y: 6 + labels, width: self.bounds.width-12, height: self.bounds.height-12-labels)
         guard plot.width > 0, plot.height > 0 else { return }
+        
+        let range = self.range
         let now = Date()
-        let start = now.addingTimeInterval(-self.history.duration)
-        let history = self.history.history(at: now)
+        // Columns start at round local times, so they do not shift between readings.
+        let offset = Double(TimeZone.current.secondsFromGMT(for: now))
+        let local = now.timeIntervalSince1970 + offset
+        let end = Date(timeIntervalSince1970: (floor(local / range.columnDuration) + 1) * range.columnDuration - offset)
+        let start = end.addingTimeInterval(-range.duration)
+        let history = self.history.history(from: start, to: end)
         
         func x(_ date: Date) -> CGFloat {
-            plot.minX + CGFloat(max(0, min(date.timeIntervalSince(start)/self.history.duration, 1))) * plot.width
+            plot.minX + CGFloat(max(0, min(date.timeIntervalSince(start)/range.duration, 1))) * plot.width
         }
         
         var periods: [(start: Date, end: Date)] = []
-        for (sample, end) in history where sample.charging && end > sample.ts {
-            if let last = periods.last, last.end == sample.ts {
+        for (ts, sample) in history where sample.charging {
+            let end = ts.addingTimeInterval(60)
+            if let last = periods.last, last.end == ts {
                 periods[periods.count-1].end = end
             } else {
-                periods.append((sample.ts, end))
+                periods.append((ts, end))
             }
         }
+        NSColor.systemGreen.withAlphaComponent(0.15).setFill()
         for period in periods {
-            let width = x(period.end)-x(period.start)
-            NSColor.systemGreen.withAlphaComponent(0.15).setFill()
-            NSBezierPath(rect: NSRect(x: x(period.start), y: plot.minY, width: width, height: plot.height)).fill()
+            NSBezierPath(rect: NSRect(x: x(period.start), y: plot.minY, width: x(period.end)-x(period.start), height: plot.height)).fill()
         }
         
-        let count = 60
+        let count = range.columns
         let step = plot.width / CGFloat(count)
         NSColor.systemGray.withAlphaComponent(0.1).setFill()
         for index in 0..<count {
@@ -1601,24 +1694,68 @@ public class BatteryChartView: ChartView {
             NSBezierPath(roundedRect: rect, xRadius: rect.width/2, yRadius: rect.width/2).fill()
         }
         
-        var columns: [BatteryChartData.Sample?] = Array(repeating: nil, count: count)
-        for (sample, _) in history where sample.ts.timeIntervalSinceReferenceDate >= start.timeIntervalSinceReferenceDate {
-            let index = min(count-1, Int(sample.ts.timeIntervalSince(start)/self.history.duration * Double(count)))
-            columns[index] = sample
+        var columns: [(ts: Date, sample: BatteryChartData.Sample)?] = Array(repeating: nil, count: count)
+        for point in history {
+            columns[min(count-1, Int(point.ts.timeIntervalSince(start)/range.columnDuration))] = point
         }
         NSColor.systemGreen.setFill()
-        for (index, sample) in columns.enumerated() {
-            guard let sample, sample.value > 0 else { continue }
-            let rect = NSRect(x: plot.minX + CGFloat(index)*step + 0.5, y: plot.minY, width: max(0.5, step-1), height: plot.height*sample.value)
+        for (index, point) in columns.enumerated() {
+            guard let value = point?.sample.value, value > 0 else { continue }
+            let rect = NSRect(x: plot.minX + CGFloat(index)*step + 0.5, y: plot.minY, width: max(0.5, step-1), height: plot.height*value)
             NSBezierPath(roundedRect: rect, xRadius: rect.width/2, yRadius: min(rect.width/2, rect.height/2)).fill()
         }
         
+        self.drawTimeLabels(plot: plot, start: start, end: end, x: x)
+        
         if let cursor = self.cursor, cursor.x >= plot.minX, cursor.x < plot.maxX {
-            let index = Int((cursor.x-plot.minX)/step)
-            if let sample = columns[index] {
+            let index = min(count-1, Int((cursor.x-plot.minX)/step))
+            if let (ts, sample) = columns[index] {
                 let status = sample.charging ? "Charging" : (sample.connected ? "Plugged in" : "On battery")
-                drawToolTip(self.bounds, cursor, value: "\(Int((sample.value*100).rounded()))% · \(localizedString(status))", subtitle: self.dateFormatter.string(from: sample.ts))
+                let formatter = range == .day || range == .week ? self.dayTimeFormatter : self.timeFormatter
+                let area = NSRect(x: 0, y: labels, width: self.bounds.width, height: self.bounds.height-labels)
+                drawToolTip(area, cursor, value: "\(Int((sample.value*100).rounded()))% · \(localizedString(status))", subtitle: formatter.string(from: ts))
             }
+        }
+    }
+    
+    private func drawTimeLabels(plot: NSRect, start: Date, end: Date, x: (Date) -> CGFloat) {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular),
+            .foregroundColor: NSColor.secondaryLabelColor
+        ]
+        
+        func draw(_ text: String, center: CGFloat, min: CGFloat, max: CGFloat) {
+            let string = NSAttributedString(string: text, attributes: attributes)
+            let width = string.size().width
+            guard center - width/2 >= min, center + width/2 <= max else { return }
+            string.draw(at: NSPoint(x: center - width/2, y: 4))
+        }
+        func tick(_ date: Date) {
+            NSColor.tertiaryLabelColor.setFill()
+            NSRect(x: x(date) - 0.25, y: plot.minY - 3, width: 0.5, height: 3).fill()
+        }
+        
+        let calendar = Calendar.current
+        if self.range == .week {
+            // Days are named in the middle of their span, between the midnight ticks.
+            var day = calendar.startOfDay(for: start)
+            while day < end, let next = calendar.date(byAdding: .day, value: 1, to: day) {
+                if day > start { tick(day) }
+                let left = x(day), right = x(next)
+                draw(self.dayFormatter.string(from: day), center: (left + right)/2, min: left, max: right)
+                day = next
+            }
+            return
+        }
+        
+        guard var date = calendar.dateInterval(of: .hour, for: start)?.start else { return }
+        let step: TimeInterval = self.range == .hour ? 15*60 : 60*60
+        while date <= end {
+            if date >= start && (self.range != .day || calendar.component(.hour, from: date) % 4 == 0) {
+                tick(date)
+                draw(self.timeFormatter.string(from: date), center: x(date), min: 0, max: self.bounds.width)
+            }
+            date = date.addingTimeInterval(step)
         }
     }
     

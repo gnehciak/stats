@@ -13,7 +13,7 @@ import Cocoa
 import Kit
 
 internal class Popup: PopupWrapper {
-    private let chartHistory = BatteryChartData()
+    private let chartHistory = BatteryChartData(key: DB.batteryHistoryKey)
     
     private var dashboardBatteryView: BatteryView? = nil
     private var dashboardBatteryStatus: NSTextField? = nil
@@ -53,6 +53,10 @@ internal class Popup: PopupWrapper {
     private var processesHeight: CGFloat {
         (Constants.Popup.processHeight*CGFloat(self.numberOfProcesses)) + (self.numberOfProcesses == 0 ? 0 : Constants.Popup.separatorHeight + 22)
     }
+    private var chartRange: BatteryChartRange {
+        get { BatteryChartRange(rawValue: Store.shared.string(key: "\(self.title)_historyRange", defaultValue: "")) ?? .day }
+        set { Store.shared.set(key: "\(self.title)_historyRange", value: newValue.rawValue) }
+    }
     private var timeFormat: String {
         Store.shared.string(key: "\(self.title)_timeFormat", defaultValue: "short")
     }
@@ -62,6 +66,10 @@ internal class Popup: PopupWrapper {
         
         self.spacing = 0
         self.orientation = .vertical
+        
+        self.chartHistory.restore { [weak self] in
+            self?.chart?.historyUpdated()
+        }
     }
     
     required init?(coder: NSCoder) {
@@ -161,7 +169,19 @@ internal class Popup: PopupWrapper {
         view.spacing = 0
         view.addArrangedSubview(SeparatorView(label: localizedString("Usage history")))
         
-        let chart = BatteryChartView(frame: NSRect(x: 0, y: 0, width: self.frame.width, height: 90), history: self.chartHistory)
+        let ranges = BatteryChartRange.allCases
+        let control = NSSegmentedControl(labels: ranges.map{ $0.rawValue }, trackingMode: .selectOne, target: self, action: #selector(self.changeChartRange))
+        control.controlSize = .small
+        control.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        control.segmentDistribution = .fillEqually
+        control.selectedSegment = ranges.firstIndex(of: self.chartRange) ?? 0
+        view.addArrangedSubview(control)
+        
+        let chart = BatteryChartView(
+            frame: NSRect(x: 0, y: 0, width: self.frame.width, height: 90 + BatteryChartView.labelsHeight),
+            history: self.chartHistory,
+            range: self.chartRange
+        )
         chart.heightAnchor.constraint(equalToConstant: chart.frame.height).isActive = true
         view.addArrangedSubview(chart)
         chart.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
@@ -308,6 +328,13 @@ internal class Popup: PopupWrapper {
         
         self.processesView = view
         return view
+    }
+    
+    @objc private func changeChartRange(_ sender: NSSegmentedControl) {
+        let ranges = BatteryChartRange.allCases
+        guard ranges.indices.contains(sender.selectedSegment) else { return }
+        self.chartRange = ranges[sender.selectedSegment]
+        self.chart?.range = self.chartRange
     }
     
     // MARK: - Updates

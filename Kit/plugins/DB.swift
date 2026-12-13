@@ -76,6 +76,7 @@ public struct HistoryBucket: Codable {
 
 public class DB {
     public static let shared = DB()
+    public static let batteryHistoryKey = "Battery@LevelHistory"
     
     private var lldb: LLDB? = nil
     private let queue = DispatchQueue(label: "eu.exelban.db")
@@ -84,6 +85,9 @@ public class DB {
     
     private let historyQueue = DispatchQueue(label: "eu.exelban.db.history")
     private let historyRetention: TimeInterval = 24*60*60
+    // Keys kept for longer have their own prefix, so the daily cleanup does not remove them.
+    private let longHistoryRetention: TimeInterval = 7*24*60*60
+    private let longHistoryKeys: Set<String> = [DB.batteryHistoryKey]
     private var historyTimer: DispatchSourceTimer?
     // Only unsaved samples are kept in memory; stored history is merged when reading or saving.
     private var historyBuckets: [String: [Date: HistoryBucket]] = [:]
@@ -161,8 +165,9 @@ public class DB {
         self.historyValues(object, path: "", values: &values)
         
         self.historyQueue.async {
-            let cutoff = Date().addingTimeInterval(-self.historyRetention)
-            var start = max(at.addingTimeInterval(-min(duration, self.historyRetention)), cutoff)
+            let retention = self.retention(key)
+            let cutoff = Date().addingTimeInterval(-retention)
+            var start = max(at.addingTimeInterval(-min(duration, retention)), cutoff)
             guard start < at else { return }
             
             while start < at {
@@ -188,7 +193,7 @@ public class DB {
                 DispatchQueue.main.async { completion([]) }
                 return
             }
-            let start = self.historyMinute(max(from, Date().addingTimeInterval(-self.historyRetention)))
+            let start = self.historyMinute(max(from, Date().addingTimeInterval(-self.retention(key))))
             let end = self.historyMinute(to).addingTimeInterval(to == self.historyMinute(to) ? 0 : 60)
             guard start < end else {
                 DispatchQueue.main.async { completion([]) }
@@ -291,8 +296,8 @@ public class DB {
     
     private func cleanupHistory() {
         let now = Date()
-        let cutoff = self.historyMinute(now.addingTimeInterval(-self.historyRetention))
         for key in Array(self.historyBuckets.keys) {
+            let cutoff = self.historyMinute(now.addingTimeInterval(-self.retention(key)))
             self.historyBuckets[key] = self.historyBuckets[key]?.filter{ $0.key.timeIntervalSinceReferenceDate >= cutoff.timeIntervalSinceReferenceDate }
             if self.historyBuckets[key]?.isEmpty == true {
                 self.historyBuckets.removeValue(forKey: key)
@@ -302,7 +307,9 @@ public class DB {
         if let lastCleanup = self.lastHistoryCleanup, now.timeIntervalSinceReferenceDate >= lastCleanup.timeIntervalSinceReferenceDate, now.timeIntervalSince(lastCleanup) < 15*60 {
             return
         }
-        if self.prune(before: cutoff) {
+        let pruned = self.prune("history@", before: self.historyMinute(now.addingTimeInterval(-self.historyRetention)))
+        let prunedLong = self.prune("history-long@", before: self.historyMinute(now.addingTimeInterval(-self.longHistoryRetention)))
+        if pruned && prunedLong {
             self.lastHistoryCleanup = now
         }
     }
@@ -353,8 +360,12 @@ public class DB {
         self.lldb?.deleteMany(toDeleteKeys)
     }
     
+    private func retention(_ key: String) -> TimeInterval {
+        self.longHistoryKeys.contains(key) ? self.longHistoryRetention : self.historyRetention
+    }
+    
     private func historyPrefix(_ key: String) -> String {
-        "history@v2@\(Data(key.utf8).base64EncodedString())@"
+        "\(self.longHistoryKeys.contains(key) ? "history-long" : "history")@v2@\(Data(key.utf8).base64EncodedString())@"
     }
     
     private func historyTimestamp(_ date: Date) -> String? {
@@ -402,8 +413,8 @@ public class DB {
         return self.lldb?.insertMany(values) ?? false
     }
     
-    private func prune(before: Date) -> Bool {
+    private func prune(_ prefix: String, before: Date) -> Bool {
         guard let timestamp = self.historyTimestamp(before) else { return false }
-        return self.lldb?.delete(before: "history@", timestamp: timestamp) ?? false
+        return self.lldb?.delete(before: prefix, timestamp: timestamp) ?? false
     }
 }
