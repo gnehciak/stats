@@ -42,8 +42,8 @@ public struct Widget_c_s {
     }
     public let spacing: CGFloat = 2
     // Gap between the separate menu bar items of the app. The system default is 16, but other icons have
-    // about 4 points of empty space around them and the widgets have none, so 20 looks the same.
-    public let itemSpacing: Int = 20
+    // about 4 points of empty space around them and the widgets have none, so 18 looks about the same.
+    public let itemSpacing: Int = 18
     
     // the same font as the clock and the menus in the menu bar
     public var font: NSFont { NSFont.menuBarFont(ofSize: 0) }

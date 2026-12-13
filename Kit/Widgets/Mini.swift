@@ -149,7 +149,7 @@ public class Mini: WidgetWrapper {
         let str = NSAttributedString.init(string: valueString, attributes: stringAttributes)
         str.draw(with: rect)
         
-        self.setWidth(width)
+        self.setWidth(width - 1) // the glyphs have their own margin
     }
     
     public func setValue(_ newValue: Double) {

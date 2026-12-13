@@ -40,7 +40,7 @@ public class StackWidget: WidgetWrapper {
     private let textCache = WidgetTextCache(limit: 256)
     
     private var oneRowWidth: CGFloat = 45
-    private var twoRowWidth: CGFloat = 32
+    private var twoRowWidth: CGFloat = 25
     
     private let orderTableView: OrderTableView = OrderTableView()
     
@@ -224,7 +224,7 @@ public class StackWidget: WidgetWrapper {
         let top = self.textCache.entry(topElement.value, key: key, attributes: attributes)
         let bottom = bottomElement.map { self.textCache.entry($0.value, key: key, attributes: attributes) }
         
-        var width: CGFloat = self.twoRowWidth
+        var width: CGFloat = max(self.twoRowWidth, max(top.width, bottom?.width ?? 0).rounded(.up))
         if !fixedSizeState {
             let key = "two|\(topElement.key)|\(bottomElement?.key ?? "")"
             width = self.columnWidth(max(top.width, bottom?.width ?? 0), key: key, minimumTextWidth: 20)
