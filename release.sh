@@ -77,7 +77,7 @@ hdiutil create -quiet -volname Stats -srcfolder build/dmg -ov -format UDZO build
 echo "Packed build/Stats.dmg"
 [ -n "$PUBLISH" ] || exit 0
 
-git commit -qam "v$VERSION"
+git commit -qam "v$VERSION" --allow-empty
 git tag "v$VERSION"
 git push -q origin HEAD "v$VERSION"
 gh release create "v$VERSION" build/Stats.dmg -R "$REPO" --verify-tag --latest --title "v$VERSION" --notes "$NOTES"
