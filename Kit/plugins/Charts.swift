@@ -1698,9 +1698,10 @@ public class BatteryChartView: ChartView {
         for point in history {
             columns[min(count-1, Int(point.ts.timeIntervalSince(start)/range.columnDuration))] = point
         }
-        NSColor.systemGreen.setFill()
         for (index, point) in columns.enumerated() {
-            guard let value = point?.sample.value, value > 0 else { continue }
+            guard let sample = point?.sample, sample.value > 0 else { continue }
+            let value = sample.value
+            (sample.charging ? NSColor.systemGreen : (value < 0.2 ? NSColor.systemRed : NSColor.systemGray)).setFill()
             let rect = NSRect(x: plot.minX + CGFloat(index)*step + 0.5, y: plot.minY, width: max(0.5, step-1), height: plot.height*value)
             NSBezierPath(roundedRect: rect, xRadius: rect.width/2, yRadius: min(rect.width/2, rect.height/2)).fill()
         }
