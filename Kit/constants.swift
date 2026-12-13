@@ -41,6 +41,13 @@ public struct Widget_c_s {
         get { CGPoint(x: 0, y: 2) }
     }
     public let spacing: CGFloat = 2
+    // gap between the separate menu bar items of the app (the system default is 16)
+    public let itemSpacing: Int = 8
+    
+    // the same font as the clock and the menus in the menu bar
+    public var font: NSFont { NSFont.menuBarFont(ofSize: 0) }
+    // for values that are stacked in two rows
+    public var smallFont: NSFont { NSFont.systemFont(ofSize: 10, weight: .regular) }
 }
 
 public struct Constants {

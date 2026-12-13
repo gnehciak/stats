@@ -713,7 +713,7 @@ private class LegendView: NSStackView {
         self.toolTip = localizedString("Switch view")
         
         let legendField = TextView()
-        legendField.font = NSFont.systemFont(ofSize: 11, weight: .light)
+        legendField.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         legendField.stringValue = self.legend(free: free)
         legendField.cell?.truncatesLastVisibleLine = true
         

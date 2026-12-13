@@ -75,9 +75,12 @@ public class MemoryWidget: WidgetWrapper {
             pressureLevel = self.pressureLevel
         }
         
-        let letterWidth: CGFloat = 8
+        let letterWidth: CGFloat = 10
         let rowHeight: CGFloat = self.frame.height / 2
-        var width: CGFloat = self.width
+        var width: CGFloat = max(
+            value.0.widthOfString(usingFont: Constants.Widget.smallFont),
+            value.1.widthOfString(usingFont: Constants.Widget.smallFont)
+        ).rounded(.up)
         var x: CGFloat = 0
         
         let freeY: CGFloat = !self.orderReversedState ? rowHeight+1 : 1
@@ -86,7 +89,7 @@ public class MemoryWidget: WidgetWrapper {
         let style = NSMutableParagraphStyle()
         style.alignment = .right
         var attributes = [
-            NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9, weight: .light),
+            NSAttributedString.Key.font: Constants.Widget.smallFont,
             NSAttributedString.Key.foregroundColor: NSColor.textColor,
             NSAttributedString.Key.paragraphStyle: style
         ]

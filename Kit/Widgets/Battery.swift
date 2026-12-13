@@ -137,18 +137,13 @@ public class BatteryWidget: WidgetWrapper {
                 width += Constants.Widget.spacing
                 x += Constants.Widget.spacing
             }
-            self.drawACIcon(
-                ctx: ctx,
-                center: CGPoint(x: x+3, y: self.frame.size.height/2),
-                height: 12,
-                charging: charging
-            )
+            self.drawACIcon(center: CGPoint(x: x+3, y: self.frame.size.height/2), charging: charging)
             width += 6
             x += 6 + Constants.Widget.spacing
         }
         
         let borderWidth: CGFloat = 1
-        let batteryRadius: CGFloat = self.xlSizeState ? 3 : 2
+        let batteryRadius: CGFloat = self.xlSizeState ? 4 : 3.5
         let offset: CGFloat = 0.5 // contant!
         width += batterySize.width + borderWidth*2 // add battery width
         if x != 0 {
@@ -186,7 +181,7 @@ public class BatteryWidget: WidgetWrapper {
             let maxWidth = batterySize.width - offset*2 - borderWidth*2 - 1
             let innerWidth: CGFloat = max(1, maxWidth * CGFloat(percentage))
             let innerOffset: CGFloat = -offset + borderWidth + 1
-            let innerRadius: CGFloat = self.xlSizeState ? 2 : 1
+            let innerRadius: CGFloat = self.xlSizeState ? 2.5 : 2
             var colorState = self.colorState
             let color = percentage.batteryColor(color: colorState)
             let innerPercentage = self.additional == "innerPercentage" && (!ACStatus || !self.chargerIconInside)
@@ -253,12 +248,7 @@ public class BatteryWidget: WidgetWrapper {
                 x: batteryFrame.bounds.origin.x + (batteryFrame.bounds.width/2),
                 y: batteryFrame.bounds.origin.y + (batteryFrame.bounds.height/2)
             )
-            self.drawACIcon(
-                ctx: ctx,
-                center: batteryCenter,
-                height: 12,
-                charging: charging
-            )
+            self.drawACIcon(center: batteryCenter, charging: charging)
         }
         
         self.setWidth(width)
@@ -268,7 +258,7 @@ public class BatteryWidget: WidgetWrapper {
         let dark = self.isDarkMode
         let entry = self.textCache.entry(value, key: "one\(dark)") {
             [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 12, weight: .regular),
+                NSAttributedString.Key.font: Constants.Widget.font,
                 NSAttributedString.Key.foregroundColor: dark ? NSColor.white : NSColor.textColor,
                 NSAttributedString.Key.paragraphStyle: NSMutableParagraphStyle()
             ]
@@ -285,7 +275,7 @@ public class BatteryWidget: WidgetWrapper {
             let style = NSMutableParagraphStyle()
             style.alignment = .center
             return [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9, weight: .regular),
+                NSAttributedString.Key.font: Constants.Widget.smallFont,
                 NSAttributedString.Key.foregroundColor: NSColor.textColor,
                 NSAttributedString.Key.paragraphStyle: style
             ]
@@ -302,80 +292,8 @@ public class BatteryWidget: WidgetWrapper {
         return rowWidth
     }
     
-    private func drawACIcon(ctx: CGContext, center batteryCenter: CGPoint, height: CGFloat, charging: Bool) {
-        var points: [CGPoint] = []
-        
-        if charging {
-            let iconSize: CGSize = CGSize(width: 9, height: height + 6)
-            let min = CGPoint(
-                x: batteryCenter.x - (iconSize.width/2),
-                y: batteryCenter.y - (iconSize.height/2)
-            )
-            let max = CGPoint(
-                x: batteryCenter.x + (iconSize.width/2),
-                y: batteryCenter.y + (iconSize.height/2)
-            )
-            
-            points = [
-                CGPoint(x: batteryCenter.x-3, y: min.y), // bottom
-                CGPoint(x: max.x, y: batteryCenter.y+1.5),
-                CGPoint(x: batteryCenter.x+1, y: batteryCenter.y+1.5),
-                CGPoint(x: batteryCenter.x+3, y: max.y), // top
-                CGPoint(x: min.x, y: batteryCenter.y-1.5),
-                CGPoint(x: batteryCenter.x-1, y: batteryCenter.y-1.5)
-            ]
-        } else {
-            let iconSize: CGSize = CGSize(width: 9, height: height + 2)
-            let minY = batteryCenter.y - (iconSize.height/2)
-            let maxY = batteryCenter.y + (iconSize.height/2)
-            
-            points = [
-                CGPoint(x: batteryCenter.x-1.5, y: minY+0.5),
-                
-                CGPoint(x: batteryCenter.x+1.5, y: minY+0.5),
-                CGPoint(x: batteryCenter.x+1.5, y: batteryCenter.y - 2.5),
-                
-                CGPoint(x: batteryCenter.x+4, y: batteryCenter.y + 0.5),
-                CGPoint(x: batteryCenter.x+4, y: batteryCenter.y + 4.25),
-                
-                // right
-                CGPoint(x: batteryCenter.x+2.75, y: batteryCenter.y + 4.25),
-                CGPoint(x: batteryCenter.x+2.75, y: maxY-0.25),
-                CGPoint(x: batteryCenter.x+0.25, y: maxY-0.25),
-                CGPoint(x: batteryCenter.x+0.25, y: batteryCenter.y + 4.25),
-                
-                // left
-                CGPoint(x: batteryCenter.x-0.25, y: batteryCenter.y + 4.25),
-                CGPoint(x: batteryCenter.x-0.25, y: maxY-0.25),
-                CGPoint(x: batteryCenter.x-2.75, y: maxY-0.25),
-                CGPoint(x: batteryCenter.x-2.75, y: batteryCenter.y + 4.25),
-                
-                CGPoint(x: batteryCenter.x-4, y: batteryCenter.y + 4.25),
-                CGPoint(x: batteryCenter.x-4, y: batteryCenter.y + 0.5),
-                
-                CGPoint(x: batteryCenter.x-1.5, y: batteryCenter.y - 2.5),
-                CGPoint(x: batteryCenter.x-1.5, y: minY+0.5)
-            ]
-        }
-        
-        let linePath = NSBezierPath()
-        linePath.move(to: CGPoint(x: points[0].x, y: points[0].y))
-        for i in 1..<points.count {
-            linePath.line(to: CGPoint(x: points[i].x, y: points[i].y))
-        }
-        linePath.line(to: CGPoint(x: points[0].x, y: points[0].y))
-        
-        NSColor.textColor.set()
-        linePath.fill()
-        
-        ctx.saveGState()
-        ctx.setBlendMode(.destinationOut)
-        
-        NSColor.textColor.set()
-        linePath.lineWidth = 1
-        linePath.stroke()
-        
-        ctx.restoreGState()
+    private func drawACIcon(center: CGPoint, charging: Bool) {
+        self.drawSymbol(charging ? "bolt.fill" : "powerplug.fill", center: center, size: charging ? 13 : 11, color: .textColor, outline: 1)
     }
     
     public func setValue(percentage: Double? = nil, ACStatus: Bool? = nil, isCharging: Bool? = nil, optimizedCharging: Bool? = nil, time: Int? = nil) {
@@ -587,13 +505,13 @@ public class BatteryDetailsWidget: WidgetWrapper {
         let dark = self.isDarkMode
         let entry = self.textCache.entry(value, key: "one\(dark)") {
             [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 12, weight: .regular),
+                NSAttributedString.Key.font: Constants.Widget.font,
                 NSAttributedString.Key.foregroundColor: dark ? NSColor.white : NSColor.textColor,
                 NSAttributedString.Key.paragraphStyle: NSMutableParagraphStyle()
             ]
         }
         
-        let rect = CGRect(x: x, y: (Constants.Widget.height-12)/2, width: entry.width, height: 12)
+        let rect = CGRect(x: x, y: (Constants.Widget.height-13)/2, width: entry.width, height: 12)
         entry.string.draw(with: rect)
         
         return entry.width
@@ -604,7 +522,7 @@ public class BatteryDetailsWidget: WidgetWrapper {
             let style = NSMutableParagraphStyle()
             style.alignment = .center
             return [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9, weight: .regular),
+                NSAttributedString.Key.font: Constants.Widget.smallFont,
                 NSAttributedString.Key.foregroundColor: NSColor.textColor,
                 NSAttributedString.Key.paragraphStyle: style
             ]

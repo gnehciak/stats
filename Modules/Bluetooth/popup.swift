@@ -101,7 +101,7 @@ internal class BLEView: NSStackView {
         self.layer?.cornerRadius = 2
         
         let nameView: NSTextField = TextView(frame: NSRect(x: 0, y: 0, width: 0, height: 16))
-        nameView.font = NSFont.systemFont(ofSize: 13, weight: .light)
+        nameView.font = NSFont.systemFont(ofSize: 13, weight: .regular)
         nameView.stringValue = name
         nameView.toolTip = address
         

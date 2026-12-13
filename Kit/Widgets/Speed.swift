@@ -41,6 +41,8 @@ public class SpeedWidget: WidgetWrapper {
     }
     
     private var width: CGFloat = 58
+    private var peakWidth: CGFloat = 0
+    private var peakTS: Date = Date()
     
     private var valueColorView: NSPopUpButton? = nil
     private var valueAlignmentView: NSPopUpButton? = nil
@@ -241,14 +243,13 @@ public class SpeedWidget: WidgetWrapper {
     }
     
     private func drawValue(_ value: Int64, offset: CGPoint, color: NSColor) -> CGFloat {
-        var rowWidth: CGFloat = self.unitsState ? 58 : 32
         let height: CGFloat = self.frame.height
         let style = NSMutableParagraphStyle()
         style.alignment = self.valueAlignment
-        let size: CGFloat = 10
+        let size: CGFloat = 11
         
         let inputStringAttributes = [
-            NSAttributedString.Key.font: NSFont.systemFont(ofSize: 11, weight: .regular),
+            NSAttributedString.Key.font: Constants.Widget.font,
             NSAttributedString.Key.foregroundColor: color,
             NSAttributedString.Key.paragraphStyle: style
         ]
@@ -257,13 +258,25 @@ public class SpeedWidget: WidgetWrapper {
             string: Units(bytes: value).getReadableSpeed(base: self.base, unit: self.speedUnit, omitUnits: !self.unitsState),
             attributes: inputStringAttributes
         )
-        if self.speedUnit != NetworkSpeedUnitAuto {
-            rowWidth = max(rowWidth, value.size().width.rounded(.up) + (Constants.Widget.margin.x*2))
-        }
+        let rowWidth = self.fitWidth(value.size().width, font: Constants.Widget.font)
         let rect = CGRect(x: offset.x, y: (height-size)/2 + offset.y + 1, width: rowWidth - (Constants.Widget.margin.x*2), height: size)
         value.draw(with: rect)
         
         return rowWidth
+    }
+    
+    // Fits the column to the text. Grows at once but shrinks only after 30 seconds,
+    // so the other menu bar items do not move with every reading.
+    private func fitWidth(_ textWidth: CGFloat, font: NSFont) -> CGFloat {
+        let minimum = (self.unitsState ? "88 KB/s" : "88").widthOfString(usingFont: font)
+        let width = max(textWidth, minimum).rounded(.up) + (Constants.Widget.margin.x*2)
+        return self.queue.sync {
+            if width >= self.peakWidth || self.peakTS.timeIntervalSinceNow < -30 {
+                self.peakWidth = width
+                self.peakTS = Date()
+            }
+            return self.peakWidth
+        }
     }
     
     private func drawDot(_ offset: CGPoint, color: NSColor) -> CGFloat {
@@ -284,38 +297,10 @@ public class SpeedWidget: WidgetWrapper {
     }
     
     private func drawArrow(_ offset: CGPoint, symbol: String, color: NSColor) -> CGFloat {
-        let height = self.frame.height
-        let size = height * 0.8
-        let scaleFactor = NSScreen.main?.backingScaleFactor ?? 1
-        let lineWidth: CGFloat = 1
-        let arrowSize: CGFloat = 3 + (scaleFactor/2)
-        let x = arrowSize + (lineWidth / 2)
-        let y = (height - size)/2
-        
-        var start: CGPoint = CGPoint(x: offset.x + x, y: y)
-        var end: CGPoint = CGPoint(x: offset.x + x, y: size + y)
-        if symbol == "D" || symbol == "R" {
-            start = CGPoint(x: offset.x + x, y: size + y)
-            end = CGPoint(x: offset.x + x, y: y)
-        } else if symbol == "U" || symbol == "W" {
-            start = CGPoint(x: offset.x + x, y: y)
-            end = CGPoint(x: offset.x + x, y: size + y)
-        }
-        
-        let arrow = NSBezierPath()
-        arrow.addArrow(
-            start: start,
-            end: end,
-            pointerLineLength: arrowSize,
-            arrowAngle: CGFloat(Double.pi / 5)
-        )
-        
-        color.set()
-        arrow.lineWidth = lineWidth
-        arrow.stroke()
-        arrow.close()
-        
-        return arrowSize
+        let size: CGFloat = 9
+        let up = symbol == "U" || symbol == "W"
+        self.drawSymbol(up ? "arrow.up" : "arrow.down", center: CGPoint(x: offset.x + size/2, y: self.frame.height/2), size: 11, color: color)
+        return size
     }
     
     private func drawChar(_ offset: CGPoint, symbol: String, color: NSColor) -> CGFloat {
@@ -336,8 +321,8 @@ public class SpeedWidget: WidgetWrapper {
     // MARK: - two rows
     
     private func drawTwoRows() -> CGFloat {
-        var width: CGFloat = 7
-        var x: CGFloat = 7
+        var width: CGFloat = self.icon == "chars" ? 11 : 9 // icon and the gap next to it
+        var x: CGFloat = width
         
         if self.iconAlignmentState == "right" {
             x = 0
@@ -348,18 +333,17 @@ public class SpeedWidget: WidgetWrapper {
         }
         
         if self.valueState {
-            var rowWidth: CGFloat = self.unitsState ? 48 : 30
             let rowHeight: CGFloat = self.frame.height / 2
             let style = NSMutableParagraphStyle()
             style.alignment = self.valueAlignment
             
             let inputStringAttributes = [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9, weight: .light),
+                NSAttributedString.Key.font: Constants.Widget.smallFont,
                 NSAttributedString.Key.foregroundColor: self.inputColor(self.valueColorState),
                 NSAttributedString.Key.paragraphStyle: style
             ]
             let outputStringAttributes = [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 9, weight: .light),
+                NSAttributedString.Key.font: Constants.Widget.smallFont,
                 NSAttributedString.Key.foregroundColor: self.outputColor(self.valueColorState),
                 NSAttributedString.Key.paragraphStyle: style
             ]
@@ -375,9 +359,7 @@ public class SpeedWidget: WidgetWrapper {
                 string: Units(bytes: self.outputValue).getReadableSpeed(base: self.base, unit: self.speedUnit, omitUnits: !self.unitsState),
                 attributes: outputStringAttributes
             )
-            if self.speedUnit != NetworkSpeedUnitAuto {
-                rowWidth = max(rowWidth, max(input.size().width, output.size().width).rounded(.up) + (Constants.Widget.margin.x*2))
-            }
+            let rowWidth = self.fitWidth(max(input.size().width, output.size().width), font: Constants.Widget.smallFont)
             
             var rect = CGRect(x: Constants.Widget.margin.x + x, y: inputY, width: rowWidth - (Constants.Widget.margin.x*2), height: rowHeight)
             input.draw(with: rect)
@@ -421,47 +403,14 @@ public class SpeedWidget: WidgetWrapper {
     }
     
     private func drawArrows(_ width: CGFloat) {
-        let arrowAngle = CGFloat(Double.pi / 5)
-        let half = self.frame.size.height / 2
-        let scaleFactor = NSScreen.main?.backingScaleFactor ?? 1
-        let lineWidth: CGFloat = 1
-        let arrowSize: CGFloat = 3 + (scaleFactor/2)
-        var x = Constants.Widget.margin.x + arrowSize + (lineWidth / 2)
-        if self.iconAlignmentState == "right" {
-            x += (width-7)
-        }
+        let rowHeight: CGFloat = self.frame.height / 2
+        let x: CGFloat = Constants.Widget.margin.x + 3.5 + (self.iconAlignmentState == "right" ? width-7 : 0)
+        let top = CGPoint(x: x, y: rowHeight*1.5)
+        let bottom = CGPoint(x: x, y: rowHeight*0.5)
+        let inputFirst = self.displayValueState == "io"
         
-        let inputYStart: CGFloat = self.displayValueState == "io" ? self.frame.size.height : half - Constants.Widget.spacing/2
-        let inputYEnd: CGFloat = self.displayValueState == "io" ? (half + Constants.Widget.spacing/2)+1 : 1
-        
-        let outputYStart: CGFloat = self.displayValueState == "io" ? 0 : half + Constants.Widget.spacing/2
-        let uploadYEnd: CGFloat = self.displayValueState == "io" ? (half - Constants.Widget.spacing/2)-1 : self.frame.size.height-1
-        
-        let inputArrow = NSBezierPath()
-        inputArrow.addArrow(
-            start: CGPoint(x: x, y: inputYStart),
-            end: CGPoint(x: x, y: inputYEnd),
-            pointerLineLength: arrowSize,
-            arrowAngle: arrowAngle
-        )
-        
-        self.inputColor(self.iconColorState).set()
-        inputArrow.lineWidth = lineWidth
-        inputArrow.stroke()
-        inputArrow.close()
-        
-        let outputArrow = NSBezierPath()
-        outputArrow.addArrow(
-            start: CGPoint(x: x, y: outputYStart),
-            end: CGPoint(x: x, y: uploadYEnd),
-            pointerLineLength: arrowSize,
-            arrowAngle: arrowAngle
-        )
-        
-        self.outputColor(self.iconColorState).set()
-        outputArrow.lineWidth = lineWidth
-        outputArrow.stroke()
-        outputArrow.close()
+        self.drawSymbol("arrow.down", center: inputFirst ? top : bottom, size: 8, color: self.inputColor(self.iconColorState))
+        self.drawSymbol("arrow.up", center: inputFirst ? bottom : top, size: 8, color: self.outputColor(self.iconColorState))
     }
     
     private func drawChars(_ width: CGFloat) {
@@ -612,6 +561,7 @@ public class SpeedWidget: WidgetWrapper {
     @objc private func changeDisplayMode(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
         self.modeState = key
+        self.queue.sync { self.peakWidth = 0 }
         Store.shared.set(key: "\(self.title)_\(self.type.rawValue)_mode", value: key)
         self.display()
     }
@@ -627,6 +577,7 @@ public class SpeedWidget: WidgetWrapper {
     
     @objc private func toggleUnits(_ sender: NSControl) {
         self.unitsState = controlState(sender)
+        self.queue.sync { self.peakWidth = 0 }
         Store.shared.set(key: "\(self.title)_\(self.type.rawValue)_units", value: self.unitsState)
         self.display()
     }

@@ -778,7 +778,7 @@ internal class FanView: NSStackView {
         minBtn.layer?.borderColor = NSColor.lightGray.cgColor
         
         let valueField: NSTextField = TextView()
-        valueField.font = NSFont.systemFont(ofSize: 11, weight: .light)
+        valueField.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         valueField.textColor = .secondaryLabelColor
         valueField.alignment = .center
         valueField.setContentHuggingPriority(.defaultLow, for: .horizontal)

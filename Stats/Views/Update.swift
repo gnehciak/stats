@@ -209,7 +209,7 @@ private class UpdateView: NSView {
         let view: NSView = NSView(frame: NSRect(x: 10, y: 10, width: self.frame.width - 20, height: self.frame.height - 20))
         
         let title: NSTextField = TextView(frame: NSRect(x: 0, y: ((view.frame.height - 18)/2), width: view.frame.width, height: 34))
-        title.font = NSFont.systemFont(ofSize: 14, weight: .light)
+        title.font = NSFont.systemFont(ofSize: 14, weight: .regular)
         title.alignment = .center
         title.stringValue = localizedString("The latest version of Stats installed")
         
@@ -249,7 +249,7 @@ private class UpdateView: NSView {
         progressBar.isIndeterminate = false
         
         let state: NSTextField = TextView(frame: NSRect(x: 0, y: 48, width: view.frame.width, height: 18))
-        state.font = NSFont.systemFont(ofSize: 12, weight: .light)
+        state.font = NSFont.systemFont(ofSize: 12, weight: .regular)
         state.alignment = .center
         state.textColor = .secondaryLabelColor
         state.stringValue = "0%"

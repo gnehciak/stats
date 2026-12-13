@@ -113,8 +113,8 @@ public class StackWidget: WidgetWrapper {
         }
         
         let num: Int = Int(round(Double(values.count) / 2))
-        var totalWidth: CGFloat = Constants.Widget.spacing  // opening space
-        var x: CGFloat = Constants.Widget.spacing
+        var totalWidth: CGFloat = 0
+        var x: CGFloat = 0
         
         var i = 0
         while i < values.count {
@@ -154,7 +154,6 @@ public class StackWidget: WidgetWrapper {
             
             i += 1
         }
-        totalWidth += Constants.Widget.spacing // closing space
         
         guard self.fitToContent || abs(self.frame.width - totalWidth) > 2 else { return }
         self.setWidth(totalWidth)
@@ -173,7 +172,7 @@ public class StackWidget: WidgetWrapper {
         let entry = self.textCache.entry(element.value, key: "one|\(monospacedFontState)|\(alignment.rawValue)") {
             let font: NSFont = monospacedFontState
                 ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-                : NSFont.systemFont(ofSize: 13, weight: .regular)
+                : Constants.Widget.font
             let style = NSMutableParagraphStyle()
             style.alignment = alignment
             return [
@@ -208,8 +207,8 @@ public class StackWidget: WidgetWrapper {
         let key = "two|\(monospacedFontState)|\(alignment.rawValue)"
         let attributes: () -> [NSAttributedString.Key: Any] = {
             let font: NSFont = monospacedFontState
-                ? NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .light)
-                : NSFont.systemFont(ofSize: 10, weight: .light)
+                ? NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+                : Constants.Widget.smallFont
             let style = NSMutableParagraphStyle()
             style.alignment = alignment
             return [

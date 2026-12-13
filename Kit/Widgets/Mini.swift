@@ -26,10 +26,6 @@ public class Mini: WidgetWrapper {
     private var defaultLabel: String
     private var _label: String
     
-    private var width: CGFloat {
-        (self.labelState ? 31 : 36) + (2*Constants.Widget.margin.x)
-    }
-    
     private var alignment: NSTextAlignment {
         if let alignmentPair = Alignments.first(where: { $0.key == self.alignmentState }) {
             return alignmentPair.additional as? NSTextAlignment ?? .left
@@ -105,7 +101,16 @@ public class Mini: WidgetWrapper {
             suffix = self._suffix
         }
         
-        let valueSize: CGFloat = self.labelState ? 12 : 14
+        let valueSize: CGFloat = self.labelState ? 12 : 13
+        let valueFont: NSFont = self.labelState ? NSFont.systemFont(ofSize: valueSize, weight: .regular) : Constants.Widget.font
+        let valueString = "\(Int(value.rounded(toPlaces: 2) * 100))\(suffix)"
+        // always leave room for two digits, so the width does not jump around
+        let textWidth = max(
+            valueString.widthOfString(usingFont: valueFont),
+            "88\(suffix)".widthOfString(usingFont: valueFont),
+            self.labelState ? label.widthOfString(usingFont: NSFont.systemFont(ofSize: 7, weight: .regular)) : 0
+        )
+        let width: CGFloat = textWidth.rounded(.up) + (2*Constants.Widget.margin.x)
         var origin: CGPoint = CGPoint(x: Constants.Widget.margin.x, y: (Constants.Widget.height-valueSize)/2)
         let style = NSMutableParagraphStyle()
         style.alignment = self.labelState ? self.alignment : .center
@@ -115,11 +120,11 @@ public class Mini: WidgetWrapper {
             style.alignment = self.alignment
             
             let stringAttributes = [
-                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 7, weight: .light),
+                NSAttributedString.Key.font: NSFont.systemFont(ofSize: 7, weight: .regular),
                 NSAttributedString.Key.foregroundColor: self.isDarkMode ? NSColor.white : NSColor.textColor,
                 NSAttributedString.Key.paragraphStyle: style
             ]
-            let rect = CGRect(x: origin.x, y: 12, width: self.width - (Constants.Widget.margin.x*2), height: 7)
+            let rect = CGRect(x: origin.x, y: 12, width: width - (Constants.Widget.margin.x*2), height: 7)
             let str = NSAttributedString.init(string: label, attributes: stringAttributes)
             str.draw(with: rect)
             
@@ -136,15 +141,15 @@ public class Mini: WidgetWrapper {
         }
         
         let stringAttributes = [
-            NSAttributedString.Key.font: NSFont.systemFont(ofSize: valueSize, weight: .regular),
+            NSAttributedString.Key.font: valueFont,
             NSAttributedString.Key.foregroundColor: color,
             NSAttributedString.Key.paragraphStyle: style
         ]
-        let rect = CGRect(x: origin.x, y: origin.y, width: self.width - (Constants.Widget.margin.x*2), height: valueSize+1)
-        let str = NSAttributedString.init(string: "\(Int(value.rounded(toPlaces: 2) * 100))\(suffix)", attributes: stringAttributes)
+        let rect = CGRect(x: origin.x, y: origin.y, width: width - (Constants.Widget.margin.x*2), height: valueSize+1)
+        let str = NSAttributedString.init(string: valueString, attributes: stringAttributes)
         str.draw(with: rect)
         
-        self.setWidth(self.width)
+        self.setWidth(width)
     }
     
     public func setValue(_ newValue: Double) {

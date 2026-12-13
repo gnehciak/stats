@@ -845,7 +845,7 @@ private class LegendView: NSView {
         let view: NSView = NSView(frame: NSRect(x: 0, y: 0, width: self.frame.width, height: self.frame.height))
         
         let legendField = TextView(frame: NSRect(x: isRTL ? 40 : 0, y: (view.frame.height-height)/2, width: view.frame.width - 40, height: height))
-        legendField.font = NSFont.systemFont(ofSize: 11, weight: .light)
+        legendField.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         legendField.stringValue = self.legend(free: free)
         legendField.cell?.truncatesLastVisibleLine = true
         

@@ -329,7 +329,7 @@ public class StatusBadgeView: NSStackView {
         self.labelField.alignment = .center
         self.labelField.textColor = .white
         self.labelField.stringValue = self.label
-        self.labelField.font = NSFont.systemFont(ofSize: 11, weight: .light)
+        self.labelField.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         
         self.addArrangedSubview(self.labelField)
     }

@@ -344,7 +344,7 @@ public class LineChartView: ChartView {
     
     private let plot = PlotView()
     private let minMaxLabel = NSTextField(labelWithString: "")
-    private static let xLegendFont = NSFont.systemFont(ofSize: 9, weight: .light)
+    private static let xLegendFont = NSFont.systemFont(ofSize: 9, weight: .regular)
     private static let xLegendSampleWidth = "00:00:00".widthOfString(usingFont: xLegendFont)
     
     private let dateFormatter = DateFormatter()
@@ -401,7 +401,7 @@ public class LineChartView: ChartView {
         self.plot.wantsLayer = true
         self.addSubview(self.plot)
         
-        self.minMaxLabel.font = NSFont.systemFont(ofSize: 9, weight: .light)
+        self.minMaxLabel.font = NSFont.systemFont(ofSize: 9, weight: .regular)
         self.minMaxLabel.isHidden = true
         self.addSubview(self.minMaxLabel)
         
@@ -601,7 +601,7 @@ public class LineChartView: ChartView {
         }
         
         if yLegend {
-            let legendFont = NSFont.systemFont(ofSize: 9, weight: .light)
+            let legendFont = NSFont.systemFont(ofSize: 9, weight: .regular)
             let legendAttributes: [NSAttributedString.Key: Any] = [
                 .font: legendFont,
                 .foregroundColor: (self.isDarkMode ? NSColor.white : NSColor.textColor).withAlphaComponent(0.5)

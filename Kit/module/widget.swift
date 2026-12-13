@@ -207,6 +207,34 @@ open class WidgetWrapper: NSView, widget_p {
         return width
     }
     
+    // draws an SF Symbol in one color, with an optional transparent outline around it
+    internal func drawSymbol(_ name: String, center: CGPoint, size: CGFloat, weight: NSFont.Weight = .semibold, color: NSColor, outline: CGFloat = 0) {
+        guard let ctx = NSGraphicsContext.current?.cgContext,
+              let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: weight)) else { return }
+        let rect = NSRect(
+            x: center.x - image.size.width/2,
+            y: center.y - image.size.height/2,
+            width: image.size.width,
+            height: image.size.height
+        )
+        
+        if outline > 0 {
+            for i in 0..<16 {
+                let angle = CGFloat(i) / 16 * 2 * .pi
+                image.draw(in: rect.offsetBy(dx: cos(angle)*outline, dy: sin(angle)*outline), from: .zero, operation: .destinationOut, fraction: 1)
+            }
+        }
+        
+        ctx.saveGState()
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        image.draw(in: rect)
+        color.set()
+        rect.insetBy(dx: -1, dy: -1).fill(using: .sourceIn)
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
+    
     public func redraw() {
         DispatchQueue.main.async { [weak self] in
             self?.needsDisplay = true

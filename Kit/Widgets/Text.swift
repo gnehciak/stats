@@ -47,11 +47,11 @@ public class TextWidget: WidgetWrapper {
             return
         }
         
-        let valueSize: CGFloat = 12
+        let valueSize: CGFloat = 13
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         let stringAttributes = [
-            NSAttributedString.Key.font: NSFont.systemFont(ofSize: valueSize, weight: .regular),
+            NSAttributedString.Key.font: Constants.Widget.font,
             NSAttributedString.Key.foregroundColor: NSColor.textColor,
             NSAttributedString.Key.paragraphStyle: style
         ]
