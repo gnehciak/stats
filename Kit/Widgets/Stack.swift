@@ -36,7 +36,7 @@ public class StackWidget: WidgetWrapper {
     
     private var values: [Stack_t] = []
     private let fitToContent: Bool
-    private var stickyWidths: [String: CGFloat] = [:]
+    private var stickyWidths: [String: (width: CGFloat, ts: Date)] = [:]
     private let textCache = WidgetTextCache(limit: 256)
     
     private var oneRowWidth: CGFloat = 45
@@ -155,7 +155,10 @@ public class StackWidget: WidgetWrapper {
             i += 1
         }
         
-        guard self.fitToContent || abs(self.frame.width - totalWidth) > 2 else { return }
+        if !self.fitToContent && !self.fixedSizeState {
+            totalWidth -= 2 // the last column does not need a margin
+        }
+        guard self.fitToContent || abs(self.frame.width - totalWidth) > 1 else { return }
         self.setWidth(totalWidth)
     }
     
@@ -238,8 +241,12 @@ public class StackWidget: WidgetWrapper {
     private func columnWidth(_ textWidth: CGFloat, key: String, minimumTextWidth: CGFloat = 0) -> CGFloat {
         let width = textWidth.rounded(.up) + 2
         if self.fitToContent { return width }
-        let peakWidth = max(width, self.stickyWidths[key] ?? (minimumTextWidth + 2))
-        self.stickyWidths[key] = peakWidth
+        // grows at once but shrinks only after 30 seconds, so the other menu bar items do not move with every reading
+        if let peak = self.stickyWidths[key], width < peak.width, peak.ts.timeIntervalSinceNow > -30 {
+            return peak.width
+        }
+        let peakWidth = max(width, minimumTextWidth + 2)
+        self.stickyWidths[key] = (peakWidth, Date())
         return peakWidth
     }
     
